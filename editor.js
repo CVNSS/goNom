@@ -1,4 +1,4 @@
-const doc=$('doc'),query=$('query'),tabs=[...document.querySelectorAll('nav button:not(#convertTab)')]
+const doc=$('doc'),query=$('query'),tabs=[...document.querySelectorAll('nav button:not(#convertTab):not(#ocrTab)')]
 let mode=0,selected=0,results=[],current=entries[0],timer,stars=new Set(),historyStack=[]
 function notify(text){
  $('notice').textContent=text
@@ -65,11 +65,19 @@ function choose(i){
  else insert(results[i])
 }
 function highlight(){
- Array.from($('choices').children).forEach((b,i)=>b.classList.toggle('picked',i===selected))
+ Array.from($('choices').children).forEach((b,i)=>b.firstElementChild?.classList.toggle('picked',i===selected))
+}
+function previousSound(){
+ if(!$('ai').checked||mode!==0)return ''
+ const priorChar=Array.from(doc.value.slice(0,doc.selectionStart)).at(-1)
+ return byChar.get(priorChar)?.[0]?.sound||''
 }
 function show(){
  selected=0
- results=mode===2?entries.filter(e=>stars.has(e.char)):search(query.value)
+ results=mode===2?entries.filter(e=>stars.has(e.char)):search(query.value,previousSound())
+ results=results.slice(0,mode===2?results.length:100)
+ $('number').value=''
+ $('howMany').textContent=results.length+' lựa chọn'
  const box=$('choices')
  box.replaceChildren()
  if(!results.length){
@@ -81,8 +89,8 @@ function show(){
   const b=document.createElement('button')
   b.title=e.sound+' — '+e.meaning
   b.textContent=e.char
-  if(mode===1)b.append(document.createElement('br'),Object.assign(document.createElement('small'),{textContent:e.sound,style:'font:13px system-ui'}))
-  if(i<9&&mode!==2){
+  if(mode!==2)b.append(Object.assign(document.createElement('small'),{textContent:e.sound,style:'font:13px system-ui'}))
+  if(mode!==2){
    const n=document.createElement('sup')
    n.textContent=i+1
    b.append(n)
@@ -90,7 +98,13 @@ function show(){
   b.onclick=()=>choose(i)
   b.onmouseenter=()=>{if(mode!==1)details(e)}
   b.onfocus=()=>{if(mode!==1)details(e)}
-  box.append(b)
+  const cell=document.createElement('div'),copy=document.createElement('button')
+  cell.className='cell';b.className='candidate'
+  copy.className='cellCopy'
+  copy.setAttribute('aria-label','Sao chép '+e.char)
+  copy.innerHTML='<svg viewBox="0 0 24 24"><path d="'+icons.copy+'"/></svg>'
+  copy.onclick=()=>copyText(e.char)
+  cell.append(b,copy);box.append(cell)
  })
  details(results[0]);highlight()
  $('add').hidden=mode!==1
@@ -123,12 +137,31 @@ query.onkeydown=event=>{
  if(key==='ArrowRight'||key==='ArrowLeft'){
   event.preventDefault()
   selected=(selected+(key==='ArrowRight'?1:-1)+results.length)%results.length
-  highlight();details(results[selected])
- }else if(key==='Enter'||/^[1-9]$/.test(key)){
-  event.preventDefault()
-  const i=key==='Enter'?selected:Number(key)-1
-  if(results[i])choose(i)
+  highlight();details(results[selected]);$('choices').children[selected].scrollIntoView({block:'nearest'})
+ }else if(key==='Enter'){
+  event.preventDefault();choose(selected)
+ }else if(/^[0-9]$/.test(key)&&!/^u\+/i.test(query.value)){
+  event.preventDefault();$('number').focus();$('number').value=key;previewNumber()
  }
+}
+function previewNumber(){
+ const n=Number($('number').value)
+ if(Number.isInteger(n)&&n>=1&&n<=results.length&&n<=100){
+  selected=n-1;highlight();details(results[selected])
+  $('choices').children[selected].scrollIntoView({block:'nearest'})
+ }
+}
+$('number').oninput=previewNumber
+$('number').onkeydown=e=>{
+ if(e.key==='Enter')$('pick').click()
+ if(e.key==='Escape'||(e.key==='Backspace'&&!e.target.value)){e.target.value='';query.focus()}
+}
+$('pick').onclick=()=>{
+ const n=Number($('number').value)
+ if(!/^([1-9]\d?|100)$/.test($('number').value)||!results[n-1]){
+  $('number').select();return notify('Hãy chọn một số đang hiển thị')
+ }
+ choose(n-1)
 }
 $('reset').onclick=()=>{query.value='';show();query.focus()}
 $('copy').onclick=async()=>{
@@ -149,17 +182,14 @@ persist();show()
 
 // Return all known readings, retaining punctuation and unrecognized characters.
 function transcribe(text){
- const index=new Map()
- for(const e of entries){
-  if(!index.has(e.char))index.set(e.char,new Set())
-  index.get(e.char).add(e.sound)
- }
+ if(text.includes('\n'))return text.split('\n').map(transcribe).join('\n')
+ const index=byChar
  const chars=Array.from(text),words=[]
  for(let i=0;i<chars.length;){
   let n=Math.min(maxGlyphs,chars.length-i)
   while(n>1&&!index.has(chars.slice(i,i+n).join('')))n--
   const key=chars.slice(i,i+n).join('')
-  words.push(index.has(key)?[...index.get(key)].join('/'):key)
+  words.push(index.has(key)?index.get(key)[0].sound:key)
   i+=n
  }
  return words.join(' ').replace(/ +([,.!?。，])/g,'$1')

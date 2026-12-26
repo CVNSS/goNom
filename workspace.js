@@ -2,12 +2,14 @@ const original=$('original'),converter=$('converter'),editor=document.querySelec
 const example='Tiên học lễ, hậu học văn.\nHọc sinh nghiên cứu văn học Việt Nam.'
 let tokens=[],active=null
 function openEditor(){
+ hideImage();
  converter.hidden=true
  editor.hidden=false
  $('convertTab').classList.remove('on')
  $('subtitle').textContent='Nhập âm Quốc ngữ, chọn chữ và soạn văn bản.'
 }
 $('convertTab').onclick=()=>{
+ hideImage();
  editor.hidden=true
  converter.hidden=false
  tabs.forEach(t=>t.classList.remove('on'))
@@ -16,7 +18,7 @@ $('convertTab').onclick=()=>{
 }
 function storeDraft(){
  const changes=tokens.flatMap((t,i)=>t.reviewed?[[i,t.raw,t.value]]:[])
- try{localStorage.setItem('gn.converter2',JSON.stringify({text:original.value,changes}))}
+ try{localStorage.setItem('gn.converter3',JSON.stringify({text:original.value,changes,ai:$('ai').checked,split:$('split').checked}))}
  catch{$('status').textContent='Không thể lưu bản nháp chuyển đoạn'}
 }
 function update(){
@@ -27,7 +29,7 @@ function update(){
  $('out').textContent=renderText(tokens)
  $('length').textContent=Array.from(original.value).length+' ký tự'
  $('printSource').textContent=original.value
- for(const id of ['copyResult','export','print','send'])$(id).disabled=!tokens.length
+ for(const id of ['wordExport','copyResult','export','print','send'])$(id).disabled=!tokens.length
  storeDraft()
 }
 function styleToken(t,b){
@@ -65,7 +67,7 @@ function editToken(t,b){
 function run(changes=[]){
  active=null
  $('edit').hidden=true
- tokens=original.value.trim()?convert(original.value):[]
+ tokens=original.value.trim()?convert(original.value,$('ai').checked,$('split').checked):[]
  for(const [i,raw,value] of changes){
   const t=tokens[i]
   if(t?.options&&t.raw===raw&&typeof value==='string')Object.assign(t,{value,reviewed:true})
@@ -123,13 +125,24 @@ $('export').onclick=()=>{
   t.options.find(e=>e.char===t.value)?.source||'Người dùng / nguyên văn',
   t.options.map(e=>e.char).join(' / ')
  ].join('\t'))
- const text=['goNom 2.0 · Unihan 15.1 · Bản chuyển theo âm','QUỐC NGỮ',original.value,'HÁN NÔM',renderText(tokens),'ĐỐI CHIẾU','Âm\tChữ\tTrạng thái\tNguồn\tCác phương án',...rows].join('\n')
+ const text=['goNom 3.0 · Nôm Na Việt · Unihan 15.1 · Bản chuyển theo âm','QUỐC NGỮ',original.value,'HÁN NÔM',renderText(tokens),'ĐỐI CHIẾU','Âm\tChữ\tTrạng thái\tNguồn\tCác phương án',...rows].join('\n')
  const a=document.createElement('a')
  a.download='goNom-doi-chieu.txt'
  a.href=URL.createObjectURL(new Blob(['\uFEFF',text],{type:'text/plain;charset=utf-8'}))
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)
 }
 let draft
-try{draft=JSON.parse(localStorage.getItem('gn.converter2'))}catch{}
+try{
+ draft=JSON.parse(localStorage.getItem('gn.converter3'))
+ if(!draft){
+  draft=JSON.parse(localStorage.getItem('gn.converter2'))
+  if(draft?.changes?.length){
+   draft.split=true
+   notify('Đã giữ bản nháp cũ riêng. Kiểm tra lại cách tách âm trong bản 3.0.')
+  }
+ }
+}catch{}
+$('ai').checked=draft?.ai??true
+$('split').checked=draft?.split??false
 original.value=draft?.text??example
 run(draft?.changes)

@@ -199,13 +199,65 @@ for(const [char,readings,definition] of unihan){
   entries.push({sound,char,source:'Unihan 15.1',meaning:definition?'EN · '+definition:'Chưa có chú giải.'})
  }
 }
-for(const item of entries){
- indexEntry(bySound,item.sound,item)
- indexEntry(byChar,item.char,item)
- indexEntry(byTelex,telex(item.sound),item)
- indexEntry(folded,plain(item.sound),item)
+const prior=new Map(entries.map(e=>[e.sound+'|'+e.char,e]))
+for(const chunk of nomData){
+ for(const row of chunk.split('\n')){
+  const [sound,char,w]=row.split('|'),key=sound+'|'+char
+  const item=prior.get(key)
+  if(item){item.weight=+w;continue}
+  entries.push({sound,char,weight:+w,source:'Nôm Na Việt',meaning:'Âm đọc theo từ điển Nôm Na Việt.'})
+ }
 }
-function search(raw){
+prior.clear();nomData.length=0
+const soundKeys=[],wordStart=new Map()
+let maxPhrase=1,maxGlyphs=1
+for(const item of entries){
+ const {sound,char}=item
+ if(!bySound.has(sound)){
+  soundKeys.push([sound,plain(sound)])
+  if(sound.includes(' '))indexEntry(wordStart,sound.split(' ')[0],sound)
+  maxPhrase=Math.max(maxPhrase,sound.split(' ').length)
+ }
+ maxGlyphs=Math.max(maxGlyphs,Array.from(char).length)
+ indexEntry(bySound,sound,item)
+ indexEntry(byChar,char,item)
+}
+const priority=e=>e.source==='goNom'?110:e.weight||40
+for(const [sound,list] of bySound){
+ list.sort((a,b)=>priority(b)-priority(a))
+ if(!sound.includes(' ')||list[0].source==='goNom'){
+  byTelex.set(telex(sound),list)
+  for(const item of list)indexEntry(folded,plain(sound),item)
+ }
+}
+// Estimate context-specific character probabilities from aligned compound readings.
+// Each word contributes one left and one right feature per aligned character.
+const observations=new Map()
+function observe(feature,ch){
+ if(!observations.has(feature))observations.set(feature,new Map())
+ const counts=observations.get(feature)
+ counts.set(ch,1+(counts.get(ch)||0))
+}
+for(const e of entries){
+ if(!e.sound.includes(' '))continue
+ const units=e.sound.split(' '),chars=Array.from(e.char)
+ if(units.length!==chars.length)continue
+ for(let i=0;i<units.length;i++){
+  if(i)observe(units[i-1]+'|'+units[i]+'|',chars[i])
+  if(i+1<units.length)observe('|'+units[i]+'|'+units[i+1],chars[i])
+ }
+}
+function rank(options,left='',right=''){
+ if(options.length<2||(!left&&!right))return options
+ const score=e=>{
+  const units=e.sound.split(' '),chars=Array.from(e.char)
+  const before=left&&observations.get(left+'|'+units[0]+'|')?.get(chars[0])
+  const after=right&&observations.get('|'+units.at(-1)+'|'+right)?.get(chars.at(-1))
+  return priority(e)/32+2.6*(Math.log1p(before||0)+Math.log1p(after||0))
+ }
+ return [...options].sort((a,b)=>score(b)-score(a))
+}
+function search(raw,left=''){
  const q=raw.trim().toLowerCase().normalize().replace(/\s+/g,' ')
  if(!q)return []
  if(/^u\+[a-f0-9]{4,6}$/.test(q)){
@@ -213,25 +265,43 @@ function search(raw){
   return cp<=0x10ffff?byChar.get(String.fromCodePoint(cp))||[]:[]
  }
  if(byChar.has(q))return byChar.get(q)
- const exact=[...new Set([...(bySound.get(q)||[]),...(byTelex.get(q)||[]),...(folded.get(q)||[])])]
- if(exact.length)return exact
- return entries.filter(e=>plain(e.sound).startsWith(plain(q))).slice(0,12)
+ const provided=bySound.get(q)||byTelex.get(q)||[]
+ const found=rank(provided,left)
+ const result=[],seen=new Set()
+ function append(list){
+  for(const e of list||[]){
+   if(!seen.has(e.char)){seen.add(e.char);result.push(e)}
+   if(result.length===100)return true
+  }
+ }
+ if(append(found)||append(folded.get(q)))return result
+ const base=provided[0]?.sound||q
+ for(const key of wordStart.get(base)||[])if(append(bySound.get(key)))return result
+ if(!result.length||q.includes(' ')){
+  for(const [sound,bare] of soundKeys){
+   if((bare===q||sound.startsWith(q)||bare.startsWith(q))&&append(bySound.get(sound)))break
+  }
+ }
+ return result
 }
-const maxPhrase=Math.max(...curated.map(e=>e.sound.split(' ').length))
-const maxGlyphs=Math.max(...curated.map(e=>Array.from(e.char).length))
 const latin=/^[\p{Script=Latin}\p{M}]+$/u
-function convert(text){
+function convert(text,ai=true,split=false){
  const parts=text.match(/[\p{Script=Latin}\p{M}]+|[^\p{Script=Latin}\p{M}]+/gu)||[]
  const tokens=[]
  for(let i=0;i<parts.length;){
   if(!latin.test(parts[i])){tokens.push({raw:parts[i++]});continue}
   let end=i,key='',options=[]
-  for(let j=i;j<parts.length&&j<i+maxPhrase*2;j+=2){
+  for(let j=i;j<parts.length&&j<i+(split?1:maxPhrase)*2;j+=2){
    if(j>i&&!/^ +$/.test(parts[j-1]))break
    key+=(j===i?'':' ')+parts[j].normalize().toLowerCase()
    if(bySound.has(key)){end=j;options=bySound.get(key)}
   }
   const raw=parts.slice(i,end+1).join('')
+  if(ai&&options.length>1){
+   const left=/^ +$/.test(parts[i-1])?parts[i-2]?.normalize().toLowerCase():''
+   const right=/^ +$/.test(parts[end+1])?parts[end+2]?.normalize().toLowerCase():''
+   options=rank(options,left,right)
+  }
   tokens.push({raw,options,value:options[0]?.char||raw,reviewed:false})
   i=end+1
  }
