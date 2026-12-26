@@ -1,119 +1,4 @@
-const entries=`tâm|心|Tim, lòng, tâm trí.
-tâm|芯|Lõi, ruột bên trong.
-tâm|忄|Bộ tâm đứng, thường ở bên trái chữ.
-tâm|㣺|Dạng biến thể của bộ tâm.
-tâm|伈|Dáng sợ hãi, lo lắng.
-tâm|沁|Thấm vào, ngấm vào.
-tâm hồn|心魂|Tâm tư và tình cảm.
-an tâm|安心|Yên lòng.
-thiện tâm|善心|Lòng tốt.
-nhất tâm|一心|Một lòng.
-việt nam|越南|Tên nước Việt Nam.
-việt|越|Vượt qua, Việt.
-việt|粵|Việt, vùng Quảng Đông.
-nam|南|Phương nam.
-nam|男|Người nam.
-hán nôm|漢喃|Chữ Hán và chữ Nôm.
-hán|漢|Chữ Hán, nhà Hán.
-nôm|喃|Chữ Nôm.
-quốc ngữ|國語|Ngôn ngữ quốc gia.
-quốc|國|Nước, quốc gia.
-ngữ|語|Lời nói, ngôn ngữ.
-chữ|𡨸|Chữ viết (Nôm).
-trời|𡗶|Bầu trời (Nôm).
-người|𠊛|Con người (Nôm).
-nước|渃|Nước (Nôm).
-năm|𢆥|Năm tháng (Nôm).
-một|𠬠|Số một (Nôm).
-trăm|𤾓|Một trăm (Nôm).
-trăm năm|𤾓𢆥|Trăm năm (Nôm).
-thiên|天|Trời.
-thiên|千|Một nghìn.
-thiên|遷|Di chuyển.
-địa|地|Đất.
-nhân|人|Người.
-nhân|仁|Lòng nhân ái.
-nhân|因|Nguyên do.
-nhân|姻|Quan hệ hôn nhân.
-nhân|核|Hạt, lõi.
-nhân nghĩa|仁義|Lòng nhân và lẽ phải.
-nghĩa|義|Lẽ phải, nghĩa lý.
-đức|德|Phẩm hạnh.
-đạo|道|Đường, đạo lý.
-đạo đức|道德|Phẩm chất và cách ứng xử.
-văn|文|Văn chương.
-văn|聞|Nghe.
-học|學|Học tập.
-văn học|文學|Nghệ thuật ngôn từ.
-đại học|大學|Bậc đại học.
-đại|大|Lớn.
-học sinh|學生|Người đi học.
-sinh|生|Sinh ra, sống.
-minh|明|Sáng, rõ.
-minh|鳴|Kêu, hót.
-minh|銘|Khắc ghi.
-nhật|日|Mặt trời, ngày.
-nguyệt|月|Mặt trăng, tháng.
-sơn|山|Núi.
-thủy|水|Nước.
-sơn thủy|山水|Núi và nước.
-kim|金|Vàng, kim loại.
-mộc|木|Cây, gỗ.
-hỏa|火|Lửa.
-thổ|土|Đất.
-phúc|福|Điều may lành.
-lộc|祿|Bổng lộc.
-thọ|壽|Tuổi thọ.
-phúc lộc thọ|福祿壽|Phúc lành, bổng lộc và tuổi thọ.
-an|安|Yên ổn.
-bình|平|Bằng phẳng, yên ổn.
-bình an|平安|Yên lành.
-hòa|和|Hòa thuận.
-hòa bình|和平|Yên bình, không chiến tranh.
-long|龍|Rồng.
-long|隆|Thịnh vượng.
-xuân|春|Mùa xuân.
-hạ|夏|Mùa hè.
-thu|秋|Mùa thu.
-đông|冬|Mùa đông.
-đông|東|Phương đông.
-tây|西|Phương tây.
-bắc|北|Phương bắc.
-hà|河|Sông.
-nội|內|Bên trong.
-hà nội|河內|Tên thủ đô Hà Nội.
-gia|家|Nhà.
-gia đình|家庭|Gia đình.
-tự|字|Chữ viết.
-tự|寺|Chùa.
-hán tự|漢字|Chữ Hán.
-tình|情|Tình cảm.
-yêu cầu|要求|Yêu cầu (cụm từ).
-thiện|善|Tốt lành.
-nhất|一|Một.
-nhị|二|Hai.
-tam|三|Ba.`.split('\n').map(line=>{
- const [sound,char,meaning]=line.split('|')
- return {sound,char,meaning}
-})
-function plain(s){return s.normalize('NFD').replace(/\p{M}/gu,'').replaceAll('đ','d')}
-function telex(s){
- return s.split(' ').map(word=>{
- const n=word.normalize('NFD')
- const tone=['̀','́','̉','̃','̣'].findIndex(mark=>n.includes(mark))
- return plain(n.replace(/[̣̀́̉̃]/g,'').replace(/([aeo])̂/g,'$1$1').replace(/([auo])[̛̆]/g,'$1w').replaceAll('đ','dd'))+('fsrxj'[tone]||'')
- }).join(' ')
-}
-function search(raw){
- const q=raw.trim().toLowerCase().normalize().replace(/\s+/g,' ')
- if(!q)return []
- const exact=entries.filter(e=>[e.sound,e.char,telex(e.sound)].includes(q))
- if(q===plain(q))for(const e of entries)if(plain(e.sound)===q&&!exact.includes(e))exact.push(e)
- if(exact.length)return exact
- const loose=entries.filter(e=>plain(e.sound)===q)
- return loose.length?loose:entries.filter(e=>plain(e.sound).startsWith(plain(q))).slice(0,9)
-}
-const doc=$('doc'),query=$('query'),tabs=[...document.querySelectorAll('nav button')]
+const doc=$('doc'),query=$('query'),tabs=[...document.querySelectorAll('nav button:not(#convertTab)')]
 let mode=0,selected=0,results=[],current=entries[0],timer,stars=new Set(),historyStack=[]
 function notify(text){
  $('notice').textContent=text
@@ -152,6 +37,8 @@ function insert(e){
 }
 function details(e){
  current=e
+ const meta=metadata.get(e.char)
+ $('source').textContent=e.source+(meta?.[3]?' · '+meta[3]+' nét':'')+(meta?.[4]?' · Bộ số '+meta[4].split('.')[0]:'')
  $('glyph').textContent=e.char
  $('glyph').style.fontSize=105/Array.from(e.char).length+'px'
  $('reading').textContent=e.sound
@@ -159,16 +46,16 @@ function details(e){
  $('unicode').textContent=Array.from(e.char,c=>'U+'+c.codePointAt(0).toString(16).toUpperCase()).join(' ')
  $('save').setAttribute('aria-pressed',stars.has(e.char))
  $('save').querySelector('svg').style.fill=stars.has(e.char)?'currentColor':'none'
- const pairs=entries.filter(other=>other.char!==e.char&&other.char.includes(e.char))
+ const pairs=curated.filter(other=>other.char!==e.char&&other.char.includes(e.char))
  $('related').textContent=pairs.length?'Cụm từ liên quan':'Gợi ý thường dùng'
  $('examples').replaceChildren()
- for(const item of (pairs.length?pairs:search('việt nam').concat(search('hán nôm'),search('học')))){
+ for(const item of (pairs.length?pairs.slice(0,5):[bySound.get('việt nam')[0],bySound.get('hán nôm')[0],bySound.get('học')[0]])){
   const b=document.createElement('button')
   b.className='chip'
   const glyph=document.createElement('b')
   glyph.textContent=item.char
   b.append(glyph,item.sound)
-  b.onclick=()=>{query.value=item.sound;show();query.select()}
+  b.onclick=()=>{if(mode===2)tabs[0].click();query.value=item.sound;show();query.select()}
   $('examples').append(b)
  }
 }
@@ -186,7 +73,7 @@ function show(){
  const box=$('choices')
  box.replaceChildren()
  if(!results.length){
-  box.textContent=mode===2?'Bấm ☆ trong Chi tiết chữ để lưu.':query.value.trim()?'Chưa tìm thấy trong từ điển mẫu.':'Thử nhập “tâm”, “trời” hoặc “việt nam”.'
+  box.textContent=mode===2?'Bấm ☆ trong Chi tiết chữ để lưu.':query.value.trim()?'Chưa tìm thấy trong từ điển.':'Thử nhập “tâm”, “trời” hoặc “việt nam”.'
   $('add').hidden=true
   return
  }
@@ -194,6 +81,7 @@ function show(){
   const b=document.createElement('button')
   b.title=e.sound+' — '+e.meaning
   b.textContent=e.char
+  if(mode===1)b.append(document.createElement('br'),Object.assign(document.createElement('small'),{textContent:e.sound,style:'font:13px system-ui'}))
   if(i<9&&mode!==2){
    const n=document.createElement('sup')
    n.textContent=i+1
@@ -218,6 +106,7 @@ $('save').onclick=()=>{
  if(mode===2)show()
 }
 tabs.forEach((tab,i)=>tab.onclick=()=>{
+ openEditor()
  mode=i
  tabs.forEach((t,j)=>t.classList.toggle('on',i===j))
  $('label').textContent=['Âm Quốc ngữ','Tra âm hoặc chữ Hán Nôm','Chữ đã lưu'][i]
@@ -256,7 +145,7 @@ $('download').onclick=()=>{
 }
 $('help').onclick=()=>document.querySelector('dialog').showModal()
 $('close').onclick=()=>document.querySelector('dialog').close()
-persist();show();query.focus({preventScroll:true});query.select()
+persist();show()
 
 // Return all known readings, retaining punctuation and unrecognized characters.
 function transcribe(text){
@@ -267,7 +156,7 @@ function transcribe(text){
  }
  const chars=Array.from(text),words=[]
  for(let i=0;i<chars.length;){
-  let n=Math.min(3,chars.length-i)
+  let n=Math.min(maxGlyphs,chars.length-i)
   while(n>1&&!index.has(chars.slice(i,i+n).join('')))n--
   const key=chars.slice(i,i+n).join('')
   words.push(index.has(key)?[...index.get(key)].join('/'):key)
